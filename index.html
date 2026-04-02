@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>圣经经文背诵刷题器</title>
+<style>
+*{box-sizing:border-box;font-family:"Microsoft YaHei",sans-serif}
+body{background:#f9f9f9;padding:30px 20px;max-width:700px;margin:0 auto}
+.title{text-align:center;margin-bottom:24px}
+.box{background:#fff;padding:24px;border-radius:16px;box-shadow:0 2px 10px rgba(0,0,0,0.08);margin-bottom:20px}
+textarea{width:100%;height:220px;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:15px}
+.btn{padding:12px 20px;background:#4263eb;color:white;border:none;border-radius:8px;cursor:pointer}
+.btn.gray{background:#888}
+.question-box{font-size:18px;line-height:2;margin:20px 0}
+.answer-input{width:100%;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:16px;margin:12px 0}
+.result{font-size:16px;font-weight:bold;margin:10px 0}
+.correct{color:#07bc0c}
+.wrong{color:#e74c3c}
+.nav{display:flex;gap:10px;margin-top:20px}
+.reference{color:#666;font-weight:bold;margin-bottom:8px}
+</style>
+</head>
+<body>
+
+<div class="title">
+  <h1> 圣经经文背诵刷题器</h1>
+  <p> 三轮换挖空8字</p>
+</div>
+
+<div class="box" id="inputBox">
+  <h3>粘贴经文</h3>
+  <textarea id="source" placeholder="可批量粘贴经节"></textarea>
+  <div style="margin-top:12px;display:flex;gap:10px">
+    <button class="btn" onclick="start()">开始出题</button>
+    <button class="btn gray" onclick="reset()">重置</button>
+  </div>
+</div>
+
+<div class="box" id="quizBox" style="display:none">
+  <div class="reference" id="ref"></div>
+  <div class="question-box" id="question"></div>
+  <input class="answer-input" id="userInput" placeholder="请输入挖空的8个字" onkeydown="if(event.key=='Enter')check()">
+  <div class="result" id="tip"></div>
+  <div class="nav">
+    <button class="btn" onclick="check()">提交批改</button>
+    <button class="btn gray" id="nextBtn" onclick="next()" disabled>下一题</button>
+  </div>
+</div>
+
+<script>
+let quizList = [];
+let currentIndex = 0;
+let currentAnswer = "";
+
+// 按节拆分经文（自动识别 书名+章节:经文 格式）
+function splitVerses(text) {
+  return text
+    .split(/\n+/)
+    .map(line => line.trim())
+    .filter(line => line.length > 10);
+}
+
+// 分离章节号 + 经文内容
+function splitRefAndVerse(line) {
+  const match = line.match(/^(.+?\:\d+)\s*(.+)$/);
+  if (!match) return { ref: "", text: line };
+  return {
+    ref: match[1].trim(),
+    text: match[2].trim()
+  };
+}
+
+function start() {
+  const text = document.getElementById("source").value.trim();
+  if (!text) return alert("请输入经文");
+
+  const lines = splitVerses(text);
+  quizList = [];
+
+  lines.forEach(line => {
+    const { ref, text } = splitRefAndVerse(line);
+    if (!text) return;
+
+    // 一节经文出 3 题：前8、中8、后8
+    quizList.push({ ref, ...makeBlank(text, 0) });
+    quizList.push({ ref, ...makeBlank(text, 1) });
+    quizList.push({ ref, ...makeBlank(text, 2) });
+  });
+
+  currentIndex = 0;
+  showQuiz();
+  document.getElementById("inputBox").style.display = "none";
+  document.getElementById("quizBox").style.display = "block";
+}
+
+function showQuiz() {
+  const item = quizList[currentIndex];
+  currentAnswer = item.answer;
+
+  document.getElementById("ref").innerText = item.ref;
+  document.getElementById("question").innerHTML = item.question;
+  document.getElementById("userInput").value = "";
+  document.getElementById("tip").innerHTML = "";
+  document.getElementById("userInput").focus();
+  document.getElementById("nextBtn").disabled = true;
+}
+
+// 挖空：只挖汉字8个，不碰标点，前/中/后
+function makeBlank(str, mode) {
+  const chars = str.split('');
+  const hanIndices = [];
+
+  for (let i = 0; i < chars.length; i++) {
+    if (/[\u4e00-\u9fa5]/.test(chars[i])) {
+      hanIndices.push(i);
+    }
+  }
+
+  if (hanIndices.length < 8) return { question: str, answer: "" };
+
+  let start;
+  if (mode === 0) {
+    start = 0;
+  } else if (mode === 1) {
+    start = Math.max(0, Math.floor(hanIndices.length / 2) - 4);
+  } else {
+    start = hanIndices.length - 8;
+  }
+
+  const targets = hanIndices.slice(start, start + 8);
+  const answer = targets.map(i => chars[i]).join('');
+
+  const question = chars.map((c, i) =>
+    targets.includes(i) ? '________' : c
+  ).join('').replace(/________+/g, '________');
+
+  return { question, answer };
+}
+
+function check() {
+  const user = document.getElementById("userInput").value.trim();
+  const tip = document.getElementById("tip");
+
+  if (user === currentAnswer) {
+    tip.className = "result correct";
+    tip.innerHTML = "✅ 正确";
+  } else {
+    tip.className = "result wrong";
+    tip.innerHTML = `❌ 正确答案：${currentAnswer}`;
+  }
+
+  document.getElementById("nextBtn").disabled = false;
+}
+
+function next() {
+  currentIndex++;
+  if (currentIndex >= quizList.length) {
+    alert("🎉 全部经文背诵完成！");
+    reset();
+    return;
+  }
+  showQuiz();
+}
+
+function reset() {
+  document.getElementById("quizBox").style.display = "none";
+  document.getElementById("inputBox").style.display = "block";
+  document.getElementById("source").value = "";
+  quizList = [];
+  currentIndex = 0;
+}
+</script>
+</body>
+</html>
